@@ -1,60 +1,44 @@
 import OMAReductions.R_Erdos101_erdos_101_R13_H2_R1
 import Mathlib
 
--- Step Erdos101.erdos_101.R13.H2.R1.H1: hypothesis H1 of reduction Erdos101.erdos_101.R13.H2.R1
--- Credit: @futurum-dev
--- Source credit: the lemma polar_unique_of_two_pts is taken from the merged reduction file
--- Erdos101.erdos_101.R13 (imported transitively), by that file's author.
+/-! Removing the common point leaves disjoint stars. The remaining bounds follow by double counting
+and Cauchy–Schwarz. -/
 
-/-! Double counting gives the incidence sum 4 |Q|. For a fixed p, the stars (points of P other than p
-on the polar line of q) over the q incident to p are pairwise disjoint 3-sets inside P minus p
-(two points determine the polar point), which gives the degree cap; summing the cap gives pair
-packing, and Cauchy-Schwarz gives the energy bound. -/
-
+-- First proof: @futurum-dev (#64961). Polar uniqueness comes from the merged R13 reduction.
+open EuclideanGeometry Finset OMA.R_Erdos101_erdos_101_R13 in
 theorem OMA.solution : OMA.R_Erdos101_erdos_101_R13_H2_R1.H1 := by
   classical
   intro P Q h
-  have h3 : ∑ p ∈ P, (Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1)).card = 4 * Q.card := by
-    have e := Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow (s := P) (t := Q)
-      (fun p q => p 0 * q 0 + p 1 * q 1 = 1)
-    simp only [Finset.bipartiteAbove, Finset.bipartiteBelow] at e
-    rw [e, Finset.sum_congr rfl h]
-    simp [mul_comm]
-  have h2 : ∀ p ∈ P, 3 * (Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1)).card ≤ P.card - 1 := by
-    intro p hp
-    have hd : ∀ q ∈ Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1),
-        ((P.filter (fun x => x 0 * q 0 + x 1 * q 1 = 1)).erase p).card = 3 := by
-      intro q hq
-      rw [Finset.mem_filter] at hq
-      rw [Finset.card_erase_of_mem (Finset.mem_filter.mpr ⟨hp, hq.2⟩), h q hq.1]
-    have hdisj : ∀ q ∈ Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1),
-        ∀ q' ∈ Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1), q ≠ q' →
-        Disjoint ((P.filter (fun x => x 0 * q 0 + x 1 * q 1 = 1)).erase p)
-          ((P.filter (fun x => x 0 * q' 0 + x 1 * q' 1 = 1)).erase p) := by
-      intro q hq q' hq' hne
-      rw [Finset.disjoint_left]
-      intro x hx hx'
-      rw [Finset.mem_erase, Finset.mem_filter] at hx hx'
-      rw [Finset.mem_filter] at hq hq'
-      exact hne (OMA.R_Erdos101_erdos_101_R13.polar_unique_of_two_pts (Ne.symm hx.1) hq.2 hx.2.2
-        hq'.2 hx'.2.2)
-    have hsub : (Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1)).biUnion
-        (fun q => (P.filter (fun x => x 0 * q 0 + x 1 * q 1 = 1)).erase p) ⊆ P.erase p := by
-      intro x hx
-      rw [Finset.mem_biUnion] at hx
-      obtain ⟨q, _, hx⟩ := hx
-      rw [Finset.mem_erase, Finset.mem_filter] at hx
-      exact Finset.mem_erase.mpr ⟨hx.1, hx.2.1⟩
-    have hc := Finset.card_le_card hsub
-    rw [Finset.card_biUnion hdisj, Finset.sum_congr rfl hd, Finset.card_erase_of_mem hp] at hc
+  let R (p q : ℝ²) := p 0 * q 0 + p 1 * q 1 = 1
+  let above p := Q.filter (R p)
+  let below q := P.filter (fun p => R p q)
+  have h4 (q) (hq : q ∈ Q) : (below q).card = 4 := h q hq
+  have hsum : ∑ p ∈ P, (above p).card = 4 * Q.card := by
+    calc
+      _ = ∑ q ∈ Q, (below q).card := sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow R
+      _ = _ := by rw [sum_congr rfl h4]; simp [mul_comm]
+  have hstar (p) (hp : p ∈ P) : 3 * (above p).card ≤ P.card - 1 := by
+    let star q := (below q).erase p
+    have hsize (q) (hq : q ∈ above p) : (star q).card = 3 := by
+      obtain ⟨hq, hpq⟩ := mem_filter.mp hq
+      dsimp only [star]
+      rw [card_erase_of_mem (mem_filter.mpr ⟨hp, hpq⟩), h4 q hq]
+    have hd : (↑(above p) : Set ℝ²).PairwiseDisjoint star := by
+      intro q hq r hr hne
+      refine disjoint_left.mpr fun x hx hy => hne ?_
+      obtain ⟨hxp, hx⟩ := mem_erase.mp hx
+      exact polar_unique_of_two_pts hxp (mem_filter.mp hx).2 (mem_filter.mp hq).2
+        (mem_filter.mp (mem_erase.mp hy).2).2 (mem_filter.mp hr).2
+    have hsub : (above p).biUnion star ⊆ P.erase p :=
+      biUnion_subset.mpr fun _ _ => erase_subset_erase p (filter_subset _ _)
+    have hc := card_le_card hsub
+    rw [card_biUnion hd, sum_congr rfl hsize, card_erase_of_mem hp] at hc
     simpa [mul_comm] using hc
-  refine ⟨?_, h2, h3, ?_⟩
-  · calc 12 * Q.card = ∑ p ∈ P, 3 * (Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1)).card := by
-          rw [← Finset.mul_sum, h3]; ring
-      _ ≤ ∑ _p ∈ P, (P.card - 1) := Finset.sum_le_sum h2
-      _ = P.card * (P.card - 1) := by simp
-  · have hcs := sq_sum_le_card_mul_sum_sq (s := P)
-      (f := fun p => (Q.filter (fun q => p 0 * q 0 + p 1 * q 1 = 1)).card)
-    rw [h3] at hcs
-    calc 16 * Q.card ^ 2 = (4 * Q.card) ^ 2 := by ring
-      _ ≤ _ := hcs
+  have hpack := sum_le_sum hstar
+  rw [← mul_sum, hsum] at hpack
+  have henergy := sq_sum_le_card_mul_sum_sq (s := P) (f := fun p => (above p).card)
+  rw [hsum] at henergy
+  refine ⟨by simpa [← mul_assoc] using hpack, hstar, hsum, ?_⟩
+  calc
+    16 * Q.card ^ 2 = (4 * Q.card) ^ 2 := by ring
+    _ ≤ _ := henergy
